@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cilësimet e Kompanisë · MORINA GROUP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/css/app.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/tw.config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../assets/js/lib/config.js"></script>
+</head>
+<body>
+  <script type="module">
+    import { requireAuth } from '../assets/js/lib/auth.js';
+    import { initTheme } from '../assets/js/components/theme.js';
+    import { mountShell } from '../assets/js/components/shell.js';
+    import { companyService } from '../assets/js/services/company.service.js';
+    import { escapeHtml } from '../assets/js/utils/dom.js';
+    import { toast } from '../assets/js/components/toast.js';
+    import { t } from '../assets/js/i18n/index.js';
+
+    initTheme();
+    const profile = await requireAuth({ redirect: '../index.html', roles: ['super_admin','admin'] });
+    if (!profile) await new Promise(() => {}); // ndalo derisa të përfundojë ridrejtimi
+
+    const company = await companyService.getCompany(profile.company_id);
+    const settings = await companyService.getSettings(profile.company_id) || {};
+    const main = mountShell({ profile, active: 'settings', title: t('settings.company'), companyName: company?.name });
+
+    const field = (id, label, value = '', type = 'text') => `
+      <div>
+        <label for="${id}" class="mb-1.5 block text-sm font-medium">${escapeHtml(label)}</label>
+        <input id="${id}" type="${type}" value="${escapeHtml(value ?? '')}"
+          class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900" />
+      </div>`;
+
+    main.innerHTML = `
+      <form id="form" class="max-w-3xl space-y-6">
+        <div class="card p-6">
+          <h2 class="mb-4 text-base font-semibold">${escapeHtml(t('settings.company'))}</h2>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            ${field('name', t('settings.companyName'), company?.name)}
+            ${field('vat_number', t('settings.vatNumber'), settings.vat_number)}
+            ${field('address', t('settings.address'), settings.address)}
+            ${field('city', t('settings.city'), settings.city)}
+            ${field('country', t('settings.country'), settings.country)}
+            ${field('timezone', t('settings.timezone'), settings.timezone)}
+            ${field('currency', t('settings.currency'), settings.currency)}
+            ${field('business_number', t('settings.businessNumber'), settings.business_number)}
+            ${field('contact_email', t('settings.contact') + ' · Email', settings.contact_email, 'email')}
+            ${field('contact_phone', t('settings.contact') + ' · Tel', settings.contact_phone)}
+            ${field('primary_color', t('settings.colors'), settings.primary_color || '#2563eb', 'color')}
+            ${field('logo_url', t('settings.logo') + ' (URL)', settings.logo_url)}
+          </div>
+        </div>
+        <div class="flex justify-end gap-3">
+          <button type="submit" id="saveBtn" class="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
+            <i data-lucide="save" class="h-4 w-4"></i> ${escapeHtml(t('common.save'))}
+          </button>
+        </div>
+      </form>`;
+
+    if (window.lucide) window.lucide.createIcons();
+
+    document.getElementById('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      const g = (id) => document.getElementById(id).value.trim();
+      try {
+        await companyService.updateCompany(profile.company_id, { name: g('name') });
+        await companyService.updateSettings(profile.company_id, {
+          vat_number: g('vat_number'), address: g('address'), city: g('city'), country: g('country'),
+          timezone: g('timezone'), currency: g('currency'), business_number: g('business_number'),
+          contact_email: g('contact_email') || null, contact_phone: g('contact_phone'),
+          primary_color: g('primary_color'), logo_url: g('logo_url') || null,
+        });
+        toast(t('common.saved'), 'success');
+      } catch (err) {
+        toast(err.message || t('common.error'), 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "name": "buildtrack-erp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BuildTrack ERP — sistem menaxhimi për kompani ndërtimi (HTML + Tailwind + JS + Supabase).",
+  "type": "module",
+  "scripts": {
+    "seed": "node scripts/seed.mjs",
+    "dev": "npx serve .",
+    "start": "npx serve ."
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

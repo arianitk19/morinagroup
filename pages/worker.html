@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orët e mia · MORINA GROUP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/css/app.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/tw.config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../assets/js/lib/config.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <script type="module">
+    import { requireAuth, signOut } from '../assets/js/lib/auth.js';
+    import { initTheme, toggleTheme, getTheme } from '../assets/js/components/theme.js';
+    import { attendanceService } from '../assets/js/services/attendance.service.js';
+    import { toast } from '../assets/js/components/toast.js';
+    import { escapeHtml } from '../assets/js/utils/dom.js';
+    import { formatDate, initials } from '../assets/js/utils/format.js';
+
+    initTheme();
+    // Vetëm punëtorët — shefi ridrejtohet te paneli.
+    const profile = await requireAuth({ redirect: '../index.html', roles: ['employee'] });
+    if (!profile) await new Promise(() => {});
+
+    const me = await attendanceService.myEmployee(profile);
+    const projects = await attendanceService.myProjects();
+    const today = new Date().toISOString().slice(0, 10);
+
+    const projectOptions = projects.length
+      ? projects.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')
+      : '<option value="">— pa projekt —</option>';
+
+    document.body.innerHTML = `
+      <header class="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-slate-200 bg-white/80 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80 sm:px-6">
+        <div class="flex items-center gap-2">
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white"><i data-lucide="hard-hat" class="h-5 w-5"></i></div>
+          <div>
+            <div class="text-sm font-extrabold leading-tight tracking-tight">MORINA GROUP</div>
+            <div class="text-xs text-slate-500">Portali i punëtorit</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="themeBtn" class="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Tema"><i data-lucide="${getTheme() === 'dark' ? 'sun' : 'moon'}" class="h-5 w-5"></i></button>
+          <div class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold text-white">${initials(profile.full_name)}</div>
+          <button id="logoutBtn" class="rounded-lg p-2 text-slate-600 hover:bg-red-50 hover:text-red-600 dark:text-slate-300 dark:hover:bg-red-500/10" aria-label="Dil"><i data-lucide="log-out" class="h-5 w-5"></i></button>
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-2xl p-4 sm:p-6">
+        <div class="mb-6">
+          <h1 class="text-xl font-bold">Përshëndetje, ${escapeHtml(profile.full_name)} 👋</h1>
+          <p class="text-sm text-slate-500">Shto orët e tua të punës për sot.</p>
+        </div>
+
+        <!-- Karta: Hyrje / Dalje me një klik -->
+        <div id="clockCard" class="card mb-6 p-5">
+          <div class="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
+            <div class="text-center sm:text-left">
+              <div id="clockStatus" class="text-sm font-medium text-slate-500">Jashtë pune</div>
+              <div id="clockTime" class="mt-1 text-4xl font-bold tabular-nums tracking-tight">--:--:--</div>
+            </div>
+            <button id="clockBtn" class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-7 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60">
+              <i data-lucide="log-in" class="h-5 w-5"></i> <span id="clockLabel">Hyr në punë</span>
+            </button>
+          </div>
+          <p id="clockGeo" class="mt-3 text-xs text-slate-400"></p>
+        </div>
+
+        <!-- Formulari: Shto orë (manuale) -->
+        <div class="card p-5">
+          <h2 class="mb-4 flex items-center gap-2 text-base font-semibold"><i data-lucide="clock" class="h-5 w-5 text-brand-600"></i> Ose shto orë manualisht</h2>
+          <form id="hoursForm" class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label class="mb-1.5 block text-sm font-medium">Data</label>
+              <input id="work_date" type="date" value="${today}" max="${today}" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium">Projekti</label>
+              <select id="project_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900">${projectOptions}</select>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium">Fillimi</label>
+              <input id="start" type="time" value="08:00" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-sm font-medium">Mbarimi</label>
+              <input id="end" type="time" value="16:00" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="mb-1.5 block text-sm font-medium">Shënim (opsional)</label>
+              <input id="note" type="text" placeholder="p.sh. betonim kati i dytë" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-900" />
+            </div>
+            <div class="flex items-center gap-2 sm:col-span-2">
+              <button type="button" id="geoBtn" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                <i data-lucide="map-pin" class="h-4 w-4"></i> Regjistro vendndodhjen
+              </button>
+              <span id="geoStatus" class="text-xs text-slate-500"></span>
+            </div>
+            <div class="sm:col-span-2">
+              <button type="submit" id="saveBtn" class="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
+                <i data-lucide="plus" class="h-4 w-4"></i> Ruaj orët
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Historiku im -->
+        <div class="mt-8">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="text-base font-semibold">Orët e mia</h2>
+            <span id="monthTotal" class="text-sm text-slate-500"></span>
+          </div>
+          <div id="myList" class="card divide-y divide-slate-100 dark:divide-slate-800"></div>
+        </div>
+      </main>`;
+
+    if (window.lucide) window.lucide.createIcons();
+
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      toggleTheme();
+      document.querySelector('#themeBtn i').setAttribute('data-lucide', getTheme() === 'dark' ? 'sun' : 'moon');
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.getElementById('logoutBtn').addEventListener('click', async () => { await signOut(); window.location.replace('../index.html'); });
+
+    let geo = null;
+    document.getElementById('geoBtn').addEventListener('click', () => {
+      const st = document.getElementById('geoStatus');
+      if (!navigator.geolocation) { st.textContent = 'GPS jo i disponueshëm.'; return; }
+      st.textContent = 'Duke lexuar…';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => { geo = { lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6) }; st.textContent = `Vendndodhja u regjistrua (${geo.lat}, ${geo.lng}).`; },
+        () => { st.textContent = 'Nuk u lexua dot vendndodhja.'; }
+      );
+    });
+
+    const projName = (id) => (projects.find((p) => p.id === id)?.name) || '—';
+
+    function hoursBetween(d, s, e) {
+      const a = new Date(`${d}T${s}:00`); let b = new Date(`${d}T${e}:00`);
+      if (b < a) b = new Date(b.getTime() + 86400000);
+      return Math.round(((b - a) / 3600000) * 100) / 100;
+    }
+
+    async function loadMine() {
+      const list = document.getElementById('myList');
+      const res = await attendanceService.myHours(me.id);
+      const monthPrefix = today.slice(0, 8);
+      const monthTotal = res.rows.filter((r) => (r.work_date || '').startsWith(monthPrefix.slice(0, 7)))
+        .reduce((s, r) => s + Number(r.hours_worked || 0), 0);
+      document.getElementById('monthTotal').textContent = `Gjithsej këtë muaj: ${Math.round(monthTotal * 100) / 100} orë`;
+      list.innerHTML = res.rows.length
+        ? res.rows.map((r) => `
+          <div class="flex items-center justify-between px-5 py-3 text-sm">
+            <div>
+              <div class="font-medium">${formatDate(r.work_date)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(projName(r.project_id))}${r.notes ? ' · ' + escapeHtml(r.notes) : ''}</div>
+            </div>
+            <div class="text-right">
+              <div class="font-semibold">${Number(r.hours_worked || 0)} orë</div>
+              <div class="text-xs text-emerald-600">Prezent</div>
+            </div>
+          </div>`).join('')
+        : `<div class="px-5 py-10 text-center text-sm text-slate-400">Ende s'ke shtuar orë.</div>`;
+    }
+
+    document.getElementById('hoursForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveBtn'); btn.disabled = true;
+      const d = document.getElementById('work_date').value;
+      const s = document.getElementById('start').value;
+      const en = document.getElementById('end').value;
+      const hrs = hoursBetween(d, s, en);
+      if (hrs <= 0) { toast('Orari nuk është i vlefshëm.', 'error'); btn.disabled = false; return; }
+      try {
+        await attendanceService.addHours({
+          employee_id: me.id,
+          project_id: document.getElementById('project_id').value || null,
+          work_date: d,
+          check_in: `${d}T${s}:00`,
+          check_out: `${d}T${en}:00`,
+          hours_worked: hrs,
+          status: 'present',
+          notes: document.getElementById('note').value.trim() || null,
+          check_in_lat: geo?.lat ?? null,
+          check_in_lng: geo?.lng ?? null,
+        });
+        toast(`U ruajtën ${hrs} orë.`, 'success');
+        document.getElementById('note').value = '';
+        geo = null; document.getElementById('geoStatus').textContent = '';
+        await loadMine();
+      } catch (err) {
+        toast(err.message || 'Gabim gjatë ruajtjes.', 'error');
+      } finally { btn.disabled = false; }
+    });
+
+    // ---- Hyrje / Dalje me një klik (kohë automatike) ----
+    let openRec = await attendanceService.findOpen(me.id);
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmtClock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    const fmtElapsed = (ms) => { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`; };
+
+    function renderClock() {
+      const btn = document.getElementById('clockBtn');
+      const label = document.getElementById('clockLabel');
+      const status = document.getElementById('clockStatus');
+      const icon = btn.querySelector('i');
+      if (openRec) {
+        const ci = new Date(openRec.check_in);
+        status.textContent = `I kyçur në punë që nga ora ${pad(ci.getHours())}:${pad(ci.getMinutes())}`;
+        label.textContent = 'Dil nga puna';
+        icon.setAttribute('data-lucide', 'log-out');
+        btn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+        btn.classList.add('bg-red-600', 'hover:bg-red-700');
+      } else {
+        status.textContent = 'Jashtë pune';
+        label.textContent = 'Hyr në punë';
+        icon.setAttribute('data-lucide', 'log-in');
+        btn.classList.remove('bg-red-600', 'hover:bg-red-700');
+        btn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function tickClock() {
+      const el = document.getElementById('clockTime');
+      el.textContent = openRec ? fmtElapsed(Date.now() - new Date(openRec.check_in).getTime()) : fmtClock(new Date());
+    }
+    renderClock(); tickClock();
+    setInterval(tickClock, 1000);
+
+    function getGeoQuick() {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) return resolve(null);
+        const to = setTimeout(() => resolve(null), 4000);
+        navigator.geolocation.getCurrentPosition(
+          (p) => { clearTimeout(to); resolve({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6) }); },
+          () => { clearTimeout(to); resolve(null); },
+          { timeout: 4000 }
+        );
+      });
+    }
+
+    document.getElementById('clockBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('clockBtn'); btn.disabled = true;
+      const geoEl = document.getElementById('clockGeo');
+      try {
+        const geo = await getGeoQuick();
+        if (openRec) {
+          const done = await attendanceService.checkOut(openRec, geo);
+          openRec = null;
+          toast(`Dole nga puna — u regjistruan ${done.hours_worked} orë.`, 'success');
+        } else {
+          openRec = await attendanceService.checkIn(me.id, geo);
+          toast('Hyre në punë. Koha po numërohet.', 'success');
+        }
+        geoEl.textContent = geo ? `Vendndodhja u regjistrua (${geo.lat}, ${geo.lng}).` : '';
+        renderClock(); tickClock(); await loadMine();
+      } catch (err) {
+        toast(err.message || 'Gabim gjatë regjistrimit.', 'error');
+      } finally { btn.disabled = false; }
+    });
+
+    await loadMine();
+  </script>
+</body>
+</html>

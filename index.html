@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="sq" class="">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyrje · MORINA GROUP</title>
+  <meta name="description" content="Sistemi i menaxhimit — MORINA GROUP." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/app.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="assets/js/tw.config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="assets/js/lib/config.js"></script>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+  <div class="grid min-h-screen lg:grid-cols-2">
+    <!-- Brandimi -->
+    <div class="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-brand-800 lg:block">
+      <div class="absolute inset-0 opacity-20" style="background-image: radial-gradient(circle at 20% 30%, white 0, transparent 40%), radial-gradient(circle at 80% 70%, white 0, transparent 40%);"></div>
+      <div class="relative flex h-full flex-col justify-between p-12 text-white">
+        <div class="flex items-center gap-3">
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 backdrop-blur">
+            <i data-lucide="building-2" class="h-6 w-6"></i>
+          </div>
+          <span class="text-2xl font-extrabold tracking-tight">MORINA GROUP</span>
+        </div>
+        <div>
+          <h2 class="max-w-md text-3xl font-bold leading-tight">Sistemi i brendshëm i kompanisë.</h2>
+          <p class="mt-4 max-w-md text-white/80">Qasje private. Hyr me kredencialet e tua.</p>
+        </div>
+        <p class="text-sm text-white/60">© <span id="year"></span> MORINA GROUP</p>
+      </div>
+    </div>
+
+    <!-- Forma -->
+    <div class="flex items-center justify-center p-6">
+      <div class="w-full max-w-sm animate-in">
+        <div class="mb-6 flex items-center justify-center gap-2 lg:hidden">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white">
+            <i data-lucide="building-2" class="h-6 w-6"></i>
+          </div>
+          <span class="text-xl font-extrabold tracking-tight">MORINA GROUP</span>
+        </div>
+
+        <div class="mb-6 text-center lg:text-left">
+          <h1 class="text-2xl font-bold">Hyrje në sistem</h1>
+          <p class="mt-1 text-sm text-slate-500">Fut email-in dhe fjalëkalimin tënd</p>
+        </div>
+
+        <form id="loginForm" class="space-y-4">
+          <div>
+            <label for="email" class="mb-1.5 block text-sm font-medium">Email</label>
+            <input id="email" name="email" type="email" required autocomplete="username" autofocus
+              class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900"
+              placeholder="email@morina.com" />
+          </div>
+          <div>
+            <label for="password" class="mb-1.5 block text-sm font-medium">Fjalëkalimi</label>
+            <input id="password" name="password" type="password" required autocomplete="current-password"
+              class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-900"
+              placeholder="••••••••" />
+          </div>
+          <div id="loginError" class="hidden rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400"></div>
+          <button id="submitBtn" type="submit"
+            class="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 focus:ring-2 focus:ring-brand-500/40 disabled:opacity-60">
+            <i data-lucide="log-in" class="h-4 w-4"></i>
+            <span id="submitLabel">Kyçu</span>
+          </button>
+        </form>
+
+        <p class="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+          <i data-lucide="lock" class="h-3.5 w-3.5"></i> Qasje private — kredencialet i jep vetëm administratori.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { signIn, getSession, getProfile, homeFor } from './assets/js/lib/auth.js';
+    import { initTheme } from './assets/js/components/theme.js';
+
+    initTheme();
+    document.getElementById('year').textContent = new Date().getFullYear();
+    if (window.lucide) window.lucide.createIcons();
+
+    // Nëse je i kyçur, kalo te faqja jote sipas rolit.
+    (async () => {
+      const s = await getSession();
+      if (s) { const p = await getProfile(); if (p) window.location.replace('pages/' + homeFor(p.role)); }
+    })();
+
+    const form = document.getElementById('loginForm');
+    const errBox = document.getElementById('loginError');
+    const btn = document.getElementById('submitBtn');
+    const label = document.getElementById('submitLabel');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errBox.classList.add('hidden');
+      btn.disabled = true; label.textContent = 'Duke u kyçur…';
+      try {
+        await signIn(form.email.value.trim(), form.password.value);
+        const p = await getProfile();
+        window.location.replace('pages/' + homeFor(p.role));
+      } catch (err) {
+        errBox.textContent = err?.message || 'Email ose fjalëkalim i pasaktë.';
+        errBox.classList.remove('hidden');
+        btn.disabled = false; label.textContent = 'Kyçu';
+      }
+    });
+  </script>
+</body>
+</html>

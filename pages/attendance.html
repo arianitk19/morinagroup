@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prezenca · MORINA GROUP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/css/app.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/tw.config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../assets/js/lib/config.js"></script>
+</head>
+<body>
+  <script type="module">
+    import { requireAuth } from '../assets/js/lib/auth.js';
+    import { initTheme } from '../assets/js/components/theme.js';
+    import { mountShell } from '../assets/js/components/shell.js';
+    import { attendanceService } from '../assets/js/services/attendance.service.js';
+    import { employeesService } from '../assets/js/services/employees.service.js';
+    import { companyService } from '../assets/js/services/company.service.js';
+    import { api } from '../assets/js/lib/api.js';
+    import { formatDate, initials } from '../assets/js/utils/format.js';
+    import { escapeHtml } from '../assets/js/utils/dom.js';
+    import { t } from '../assets/js/i18n/index.js';
+
+    initTheme();
+    const profile = await requireAuth({ redirect: '../index.html', roles: ['super_admin','admin','project_manager','accountant'] });
+    if (!profile) await new Promise(() => {});
+
+    const company = await companyService.getCompany(profile.company_id).catch(() => null);
+    const main = mountShell({ profile, active: 'attendance', title: t('nav.attendance'), companyName: company?.name || 'MORINA GROUP' });
+
+    const [emps, projs] = await Promise.all([
+      employeesService.listEmployees({ pageSize: 500 }),
+      api.data.list('projects', { pageSize: 500 }),
+    ]);
+    const empName = (id) => { const e = emps.rows.find((x) => x.id === id); return e ? `${e.first_name} ${e.last_name}` : '—'; };
+    const projName = (id) => projs.rows.find((p) => p.id === id)?.name || '—';
+
+    main.innerHTML = `
+      <div id="stats" class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3"></div>
+      <div class="card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900/50">
+              <tr>
+                <th class="px-5 py-3 font-medium">Punonjësi</th>
+                <th class="px-5 py-3 font-medium">Data</th>
+                <th class="px-5 py-3 font-medium">Projekti</th>
+                <th class="px-5 py-3 font-medium">Orët</th>
+                <th class="px-5 py-3 font-medium">Statusi</th>
+              </tr>
+            </thead>
+            <tbody id="rows" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>`;
+
+    const statCard = (label, value, icon, accent) => `
+      <div class="card p-4">
+        <div class="flex items-center justify-between">
+          <div><p class="text-sm text-slate-500">${escapeHtml(label)}</p><p class="mt-1 text-2xl font-bold">${escapeHtml(value)}</p></div>
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl ${accent}"><i data-lucide="${icon}" class="h-5 w-5"></i></div>
+        </div>
+      </div>`;
+
+    try {
+      const res = await attendanceService.listAll({ pageSize: 500, filters: { company_id: profile.company_id } });
+      const today = new Date().toISOString().slice(0, 10);
+      const presentToday = res.rows.filter((r) => r.work_date === today).length;
+      const totalHours = Math.round(res.rows.reduce((s, r) => s + Number(r.hours_worked || 0), 0) * 100) / 100;
+
+      document.getElementById('stats').innerHTML =
+        statCard('Regjistrime gjithsej', String(res.total), 'clock', 'bg-blue-500/10 text-blue-600') +
+        statCard('Prezentë sot', String(presentToday), 'user-check', 'bg-emerald-500/10 text-emerald-600') +
+        statCard('Orë gjithsej', String(totalHours), 'timer', 'bg-amber-500/10 text-amber-600');
+
+      document.getElementById('rows').innerHTML = res.rows.length
+        ? res.rows.map((r) => `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/40">
+            <td class="px-5 py-3">
+              <div class="flex items-center gap-3">
+                <div class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-600/10 text-xs font-semibold text-brand-700 dark:text-brand-300">${initials(empName(r.employee_id))}</div>
+                <span class="font-medium">${escapeHtml(empName(r.employee_id))}</span>
+              </div>
+            </td>
+            <td class="px-5 py-3">${formatDate(r.work_date)}</td>
+            <td class="px-5 py-3">${escapeHtml(projName(r.project_id))}</td>
+            <td class="px-5 py-3 font-semibold">${Number(r.hours_worked || 0)} orë</td>
+            <td class="px-5 py-3"><span class="inline-flex rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600">Prezent</span></td>
+          </tr>`).join('')
+        : `<tr><td colspan="5" class="px-5 py-12 text-center text-slate-400">${escapeHtml(t('common.noData'))}</td></tr>`;
+    } catch (err) {
+      document.getElementById('rows').innerHTML = `<tr><td colspan="5" class="px-5 py-10 text-center text-red-600">${escapeHtml(err.message || t('common.error'))}</td></tr>`;
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>

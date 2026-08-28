@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paneli · MORINA GROUP</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../assets/css/app.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="../assets/js/tw.config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="../assets/js/lib/config.js"></script>
+</head>
+<body>
+  <script type="module">
+    import { requireAuth } from '../assets/js/lib/auth.js';
+    import { initTheme } from '../assets/js/components/theme.js';
+    import { mountShell } from '../assets/js/components/shell.js';
+    import { dashboardService } from '../assets/js/services/dashboard.service.js';
+    import { companyService } from '../assets/js/services/company.service.js';
+    import { formatDateTime } from '../assets/js/utils/format.js';
+    import { escapeHtml } from '../assets/js/utils/dom.js';
+    import { t } from '../assets/js/i18n/index.js';
+
+    initTheme();
+    const profile = await requireAuth({ redirect: '../index.html', roles: ['super_admin','admin','project_manager','accountant'] });
+    if (!profile) await new Promise(() => {}); // ndalo derisa të përfundojë ridrejtimi
+
+    const company = await companyService.getCompany(profile.company_id).catch(() => null);
+    const main = mountShell({ profile, active: 'dashboard', title: t('dashboard.title'), companyName: company?.name || 'MORINA GROUP' });
+
+    const card = (c) => `
+      <div class="card animate-in p-5">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm text-slate-500">${escapeHtml(c.label)}</p>
+            <p class="mt-1 text-3xl font-bold">${escapeHtml(c.value)}</p>
+          </div>
+          <div class="flex h-11 w-11 items-center justify-center rounded-xl ${c.accent}">
+            <i data-lucide="${c.icon}" class="h-5 w-5"></i>
+          </div>
+        </div>
+      </div>`;
+
+    main.innerHTML = `
+      <div class="mb-6">
+        <p class="text-sm text-slate-500">${escapeHtml(t('dashboard.welcome'))}, <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(profile.full_name)}</span> · ${escapeHtml(t('roles.' + profile.role))}</p>
+      </div>
+      <div id="cards" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
+      <div id="activityWrap" class="mt-8 hidden">
+        <h2 class="mb-3 text-lg font-semibold">${escapeHtml(t('dashboard.recentActivity'))}</h2>
+        <div id="activity" class="card divide-y divide-slate-100 dark:divide-slate-800"></div>
+      </div>`;
+
+    try {
+      const ov = await dashboardService.overview(profile);
+      document.getElementById('cards').innerHTML = ov.cards.map(card).join('');
+
+      if (ov.role === 'manager') {
+        const logs = await dashboardService.recentAudit(profile.company_id).catch(() => []);
+        if (logs.length) {
+          document.getElementById('activityWrap').classList.remove('hidden');
+          document.getElementById('activity').innerHTML = logs.map((l) => `
+            <div class="flex items-center justify-between px-5 py-3 text-sm">
+              <span><span class="font-medium">${escapeHtml(l.action)}</span> · ${escapeHtml(l.entity)}</span>
+              <span class="text-slate-400">${formatDateTime(l.created_at)}</span>
+            </div>`).join('');
+        }
+      }
+    } catch (err) {
+      document.getElementById('cards').innerHTML =
+        `<div class="card p-5 text-sm text-red-600 sm:col-span-2 xl:col-span-4">${escapeHtml(err.message || t('common.error'))}</div>`;
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+  </script>
+</body>
+</html>
